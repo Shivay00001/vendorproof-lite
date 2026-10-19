@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VendorProof Lite — COI Tracker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="shield">🛡️</span><div><div class="brand-name">VendorProof <span class="lite">Lite</span></div><div class="brand-sub">Certificate of Insurance tracker for property managers</div></div></div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="vendors">Vendors</button>
+    <button class="tab" data-tab="certs">Certificates</button>
+    <button class="tab" data-tab="pending">Pending review <span class="tab-count" id="countPending"></span></button>
+    <button class="tab" data-tab="links">Upload links</button>
+    <button class="tab" data-tab="reminders">Reminders <span class="tab-count" id="countReminders"></span></button>
+    <button class="tab" data-tab="audit">Audit log</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ DASHBOARD ============ -->
+  <section id="tab-dashboard" class="panel active">
+    <div class="disclaimer">⚠️ <b>Legal notice:</b> VendorProof Lite tracks certificate <b>dates</b> and sends reminders. It does <b>not</b> verify coverage adequacy, legal sufficiency, or document authenticity. Always confirm dates against the actual certificate document.</div>
+    <div class="buckets" id="buckets"></div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="row-between"><h2>Needs attention</h2><span class="muted small">expired → expiring soon → missing</span></div>
+        <div id="attentionList"></div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h2>Reminders due today</h2><button class="btn small" data-goto="reminders">Open reminders</button></div>
+        <div id="dashReminders"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ VENDORS ============ -->
+  <section id="tab-vendors" class="panel">
+    <div class="row-between wrap">
+      <h2>Vendors</h2>
+      <div class="row gap">
+        <button class="btn" id="btnImport">📥 Import CSV</button>
+        <button class="btn" id="btnExportV">📤 Export vendors</button>
+        <button class="btn" id="btnExportC">📤 Export certs</button>
+        <button class="btn primary" id="btnAddVendor">+ Add vendor</button>
+      </div>
+    </div>
+    <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+    <input class="input search" id="vendorSearch" placeholder="Search company, contact, project…">
+    <div id="vendorList"></div>
+  </section>
+
+  <!-- ============ CERTIFICATES ============ -->
+  <section id="tab-certs" class="panel">
+    <div class="row-between wrap">
+      <h2>Certificates</h2>
+      <button class="btn primary" id="btnAddCert">+ Add certificate</button>
+    </div>
+    <div class="chips" id="certChips">
+      <button class="chip active" data-f="all">All</button>
+      <button class="chip" data-f="current">Current</button>
+      <button class="chip" data-f="expiring60">Expiring ≤60d</button>
+      <button class="chip" data-f="expiring30">Expiring ≤30d</button>
+      <button class="chip" data-f="expired">Expired</button>
+    </div>
+    <div id="certList"></div>
+  </section>
+
+  <!-- ============ PENDING REVIEW ============ -->
+  <section id="tab-pending" class="panel">
+    <h2>Pending review</h2>
+    <p class="muted">Certificates submitted by vendors through upload links land here. <b>Verify the expiry date against the uploaded PDF</b> before approving — approving moves the certificate to active.</p>
+    <div id="pendingList"></div>
+  </section>
+
+  <!-- ============ UPLOAD LINKS ============ -->
+  <section id="tab-links" class="panel">
+    <h2>Vendor upload links</h2>
+    <p class="muted">Generate a tokenized link — the vendor opens it and uploads their COI <b>without creating an account</b>. Links expire after 14 days and are single-use.</p>
+    <div class="card">
+      <div class="row gap wrap">
+        <select class="input" id="linkVendor" style="max-width:320px"></select>
+        <button class="btn primary" id="btnMakeLink">Generate link</button>
+      </div>
+      <div id="linkResult" class="link-result" hidden></div>
+    </div>
+    <h3>Issued links</h3>
+    <div id="linkList"></div>
+    <p class="muted small">ℹ️ Static-mode note: links resolve against this browser's localStorage, so the vendor must open the link in <b>this same browser</b> (e.g. forward it to them via your own channel and have them upload on a shared device/kiosk). For cross-device vendor uploads, deploy the Cloudflare Worker + Supabase backend — see the README.</p>
+  </section>
+
+  <!-- ============ REMINDERS ============ -->
+  <section id="tab-reminders" class="panel">
+    <h2>Reminder engine</h2>
+    <p class="muted">Computed locally from expiry dates: reminders fire at <b>60, 30 and 7 days before expiry</b>, with overdue follow-ups at <b>1, 7, 14 and 30 days overdue</b>. Mark a reminder <b>Sent</b> after you email the vendor, or <b>Dismiss</b> it.</p>
+    <div id="reminderList"></div>
+  </section>
+
+  <!-- ============ AUDIT ============ -->
+  <section id="tab-audit" class="panel">
+    <div class="row-between wrap"><h2>Audit log</h2><button class="btn small" id="btnExportAudit">📤 Export CSV</button></div>
+    <p class="muted small">Every add, edit, approval, rejection, reminder action and delete is timestamped here.</p>
+    <div id="auditList"></div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section id="tab-settings" class="panel">
+    <h2>Settings</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Notifications</h3>
+        <label>Notification email <span class="muted small">(where reminder digests go)</span><input class="input" id="setEmail" type="email" placeholder="you@yourcompany.com"></label>
+        <label>Company / property group name<input class="input" id="setCompany" placeholder="e.g. Acme Property Group"></label>
+        <button class="btn primary" id="setSave">Save</button>
+        <div class="integ-note">
+          <b>Automatic email sending (integration point):</b> this static build computes reminders locally — it cannot send email by itself.
+          To send automatically, deploy the included Cloudflare Worker with a cron trigger and set Worker secrets
+          <code>RESEND_API_KEY</code>, <code>REMINDER_FROM</code> and <code>OWNER_EMAIL</code> (your notification email above).
+          The Worker reuses the same reminder schedule (<code>worker/core.js → dueReminders</code>) and sends via Resend.
+        </div>
+      </div>
+      <div class="card">
+        <h3>Data</h3>
+        <div class="row gap wrap">
+          <button class="btn" id="btnBackup">⬇ Backup (JSON)</button>
+          <button class="btn" id="btnRestoreBtn">⬆ Restore</button>
+          <input type="file" id="restoreFile" accept="application/json" hidden>
+          <button class="btn" id="btnDemo">Load demo data</button>
+          <button class="btn danger" id="btnWipe">Delete all data</button>
+        </div>
+        <p class="muted small">Everything is stored in this browser's localStorage. Back up regularly.</p>
+        <h3>Legal notice</h3>
+        <p class="muted small">VendorProof Lite is a <b>date tracker and reminder tool</b>. It does not assess insurance coverage adequacy, legal compliance, or document authenticity. All dates must be confirmed by a human against the actual certificate.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- vendor modal -->
+<div class="modal" id="vendorModal" hidden>
+  <div class="modal-box">
+    <h3 id="vendorModalTitle">Add vendor</h3>
+    <form id="vendorForm">
+      <input type="hidden" id="vId">
+      <label>Company name*<input class="input" id="vName" required maxlength="120"></label>
+      <div class="grid-2">
+        <label>Contact name<input class="input" id="vContact"></label>
+        <label>Contact email<input class="input" id="vEmail" type="email"></label>
+      </div>
+      <div class="grid-2">
+        <label>Contact phone<input class="input" id="vPhone" type="tel"></label>
+        <label>Project / property<input class="input" id="vProject" placeholder="e.g. Maple Heights — Lot 4"></label>
+      </div>
+      <label>Notes<textarea class="input" id="vNotes" rows="2"></textarea></label>
+      <div class="row-end gap"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save vendor</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- certificate modal -->
+<div class="modal" id="certModal" hidden>
+  <div class="modal-box">
+    <h3>Add certificate</h3>
+    <form id="certForm">
+      <label>Vendor*<select class="input" id="cVendor" required></select></label>
+      <div class="grid-2">
+        <label>Policy type<select class="input" id="cType">
+          <option>General Liability</option><option>Workers Compensation</option>
+          <option>Commercial Auto</option><option>Umbrella / Excess</option>
+          <option>Professional Liability</option><option>Builder's Risk</option><option>Other</option>
+        </select></label>
+        <label>Insurer / carrier<input class="input" id="cCarrier" placeholder="e.g. Hartford"></label>
+      </div>
+      <div class="grid-2">
+        <label>Policy number<input class="input" id="cPolicyNo"></label>
+        <label>Expiry date*<input class="input" id="cExpiry" type="date" required></label>
+      </div>
+      <label>Coverage amount<input class="input" id="cCoverage" placeholder="e.g. $1M per occurrence / $2M aggregate"></label>
+      <label>Certificate PDF <span class="muted small">(stored locally, max 4 MB)</span><input class="input" id="cFile" type="file" accept="application/pdf"></label>
+      <p class="disclaimer small">⚠️ Confirm the expiry date by reading the certificate yourself — this tool does not verify document contents or coverage sufficiency.</p>
+      <div class="row-end gap"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save certificate</button></div>
+    </form>
+  </div>
+</div>
+
+<footer class="foot muted small">VendorProof Lite · static build · data stays in your browser · date tracker only — not legal advice</footer>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
