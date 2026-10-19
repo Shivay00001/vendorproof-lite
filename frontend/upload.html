@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upload Certificate of Insurance — VendorProof Lite</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.upload-wrap{max-width:600px;margin:36px auto;padding:0 16px}
+.notice{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:12px 16px;border-radius:10px;margin:14px 0;font-size:13.5px}
+.error{background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;padding:14px 16px;border-radius:10px;margin:14px 0;font-size:14px}
+.success{background:#f0fdf4;border:1px solid #86efac;color:#166534;padding:16px;border-radius:10px;margin:14px 0}
+.upload-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="upload-wrap">
+  <div class="upload-head"><span class="shield" style="font-size:24px">🛡️</span><div class="brand-name" style="font-size:18px;font-weight:800">VendorProof <span class="lite" style="color:#1d4ed8">Lite</span></div></div>
+  <div id="content"><p class="muted">Checking your upload link…</p></div>
+  <p class="muted small" style="margin-top:24px">⚠️ This tool tracks certificate <b>dates</b> only. It does not verify coverage adequacy or legal sufficiency — your property manager will confirm the dates against your document.</p>
+</div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS_KEY = 'vpl_v1';
+const token = new URLSearchParams(location.search).get('token');
+
+function loadDB() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY)); } catch { return null; }
+}
+function invalid(msg, hint) {
+  $('#content').innerHTML = `<div class="error"><b>⚠️ This upload link isn't valid.</b><br>${esc(msg)}</div>
+    ${hint ? `<p class="muted small">${hint}</p>` : ''}`;
+}
+
+function boot() {
+  if (!token) return invalid('Missing upload token in the URL.', 'Ask your property manager to re-send the upload link.');
+  const db = loadDB();
+  if (!db) return invalid('No VendorProof data found in this browser.',
+    'Upload links in the static build resolve against the property manager\'s browser storage. Please open the link in the same browser where it was generated, or ask your manager about the hosted version.');
+  const link = (db.links || []).find((l) => l.token === token);
+  if (!link) return invalid('Unknown or malformed token.',
+    'The link may have been generated in a different browser. Open it where it was created, or ask your manager to issue a fresh link.');
+  if (link.revoked) return invalid('This link was revoked by the property manager.', 'Ask your manager for a new link.');
+  if (link.usedAt) return invalid('This link has already been used (single-use links).', 'Ask your manager for a new link.');
+  if (new Date(link.expiresAt) < new Date()) return invalid('This link expired on ' + link.expiresAt.slice(0, 10) + '.', 'Ask your manager for a new link.');
+  const vendor = (db.vendors || []).find((v) => v.id === link.vendorId);
+  if (!vendor) return invalid('The vendor for this link no longer exists.', 'Ask your manager for a new link.');
+
+  $('#content').innerHTML = `
+    <h2>Upload Certificate of Insurance</h2>
+    <p>For: <b>${esc(vendor.name)}</b>${vendor.project ? ' · 📁 ' + esc(vendor.project) : ''}</p>
+    <div class="notice">⚠️ Upload the <b>actual PDF</b> of your certificate and enter the expiry date <b>exactly as printed on the document</b>. A human will verify the dates — this tool does not validate coverage.</div>
+    <form id="up"><div class="card">
+      <label>Certificate PDF* <span class="muted small">(max 4 MB)</span><input class="input" type="file" id="f" accept="application/pdf" required></label>
+      <div class="grid-2">
+        <label>Policy type<select class="input" id="t">
+          <option>General Liability</option><option>Workers Compensation</option>
+          <option>Commercial Auto</option><option>Umbrella / Excess</option>
+          <option>Professional Liability</option><option>Builder's Risk</option><option>Other</option>
+        </select></label>
+        <label>Insurer / carrier<input class="input" id="car" placeholder="e.g. Hartford"></label>
+      </div>
+      <div class="grid-2">
+        <label>Policy number<input class="input" id="pn"></label>
+        <label>Expiry date (as printed on the certificate)*<input class="input" type="date" id="exp" required></label>
+      </div>
+      <label>Coverage amount (as printed)<input class="input" id="cov" placeholder="$1M per occurrence / $2M aggregate"></label>
+      <div class="row-end" style="margin-top:12px"><button class="btn primary" type="submit" id="submitBtn">Submit certificate</button></div>
+    </div></form>`;
+
+  $('#up').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const file = $('#f').files[0];
+    if (!file) return alert('Please choose the PDF file.');
+    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return alert('Only PDF files are accepted.');
+    if (file.size > 4 * 1024 * 1024) return alert('File must be under 4 MB.');
+    const exp = $('#exp').value;
+    if (!exp) return alert('Expiry date is required — enter it exactly as printed on the certificate.');
+    $('#submitBtn').disabled = true;
+    $('#submitBtn').textContent = 'Uploading…';
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const db2 = loadDB();
+        const link2 = (db2.links || []).find((l) => l.token === token);
+        if (!link2 || link2.revoked || link2.usedAt) throw new Error('Link is no longer valid.');
+        const id = (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now());
+        (db2.pending = db2.pending || []).push({
+          id, vendorId: link2.vendorId, type: $('#t').value,
+          carrier: $('#car').value.trim(), policyNo: $('#pn').value.trim(),
+          expiry: exp, coverage: $('#cov').value.trim(),
+          fileName: file.name, fileDataUrl: rd.result,
+          submittedAt: new Date().toISOString(), token,
+        });
+        link2.usedAt = new Date().toISOString();
+        (db2.audit = db2.audit || []).unshift({ ts: new Date().toISOString(), actor: 'vendor', action: 'pending.submit', entity: vendor.name, detail: `Vendor submitted ${$('#t').value} cert, expires ${exp}` });
+        localStorage.setItem(LS_KEY, JSON.stringify(db2));
+        $('#content').innerHTML = `<div class="success"><h2 style="margin-top:0">✅ Received</h2><p>Your certificate was submitted and is <b>pending review</b>. The property manager will verify the dates against your PDF.</p></div>`;
+      } catch (err) {
+        $('#submitBtn').disabled = false;
+        $('#submitBtn').textContent = 'Submit certificate';
+        alert('Upload failed: ' + err.message);
+      }
+    };
+    rd.onerror = () => { $('#submitBtn').disabled = true; alert('Could not read the PDF file.'); };
+    rd.readAsDataURL(file);
+  });
+}
+boot();
+</script>
+</body>
+</html>
