@@ -1,0 +1,20 @@
+name = "vendorproof-lite"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+# Serve the frontend from ./frontend (set via `wrangler pages` or Workers Static Assets)
+# For Workers + static assets:
+[assets]
+directory = "../frontend"
+not_found_handling = "single-page-application"
+
+[triggers]
+crons = ["0 9 * * *"]  # daily 09:00 UTC reminder sweep
+
+# --- secrets (set with: wrangler secret put <NAME>) ---
+# SUPABASE_URL            -> https://xyz.supabase.co
+# SUPABASE_SERVICE_KEY    -> service_role key (server-side only, never in frontend)
+# RESEND_API_KEY          -> re_xxx
+# REMINDER_FROM           -> VendorProof <reminders@yourdomain.com>
+# OWNER_EMAIL             -> owner@yourdomain.com
+# APP_BASE_URL            -> https://vendorproof.yourdomain.com
