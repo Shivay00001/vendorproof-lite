@@ -1,5 +1,7 @@
 # VendorProof Lite 🛡️
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Lightweight COI (certificate of insurance) renewal tracker for teams managing 10–100 vendors. No enterprise bloat.
 
 > ⚠️ **Legal scope:** VendorProof Lite tracks certificate **dates** and sends reminders. It does **not** determine whether coverage is sufficient — a human confirms all dates.
